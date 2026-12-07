@@ -1,0 +1,102 @@
+name: Build & Package iOS IPA
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    name: Test & Build Unsigned IPA (macOS)
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select Xcode & print environment
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Run XCTest suite on iOS Simulator
+        run: |
+          SIM_ID=$(xcrun simctl list devices available iPhone -j | python3 -c "
+          import json, sys
+          data = json.load(sys.stdin)
+          for runtime, devs in sorted(data.get('devices', {}).items(), reverse=True):
+              if 'iOS' in runtime:
+                  for d in devs:
+                      if d.get('isAvailable') and 'iPhone' in d.get('name', ''):
+                          print(d['udid'])
+                          sys.exit(0)
+          sys.exit(1)
+          ")
+          echo "Using iOS Simulator UDID: $SIM_ID"
+          xcodebuild test \
+            -project SimpleQuiz.xcodeproj \
+            -scheme SimpleQuiz \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=$SIM_ID" \
+            -derivedDataPath build/sim \
+            CODE_SIGNING_ALLOWED=YES \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="-"
+
+      - name: Build Release iOS App (arm64, unsigned)
+        run: |
+          xcodebuild clean build \
+            -project SimpleQuiz.xcodeproj \
+            -scheme SimpleQuiz \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build/ios \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO
+
+      - name: Package SimpleQuiz.ipa
+        run: |
+          APP_PATH="build/ios/Build/Products/Release-iphoneos/SimpleQuiz.app"
+          test -d "$APP_PATH"
+          mkdir -p dist/Payload
+          cp -R "$APP_PATH" dist/Payload/
+          rm -rf dist/Payload/SimpleQuiz.app/_CodeSignature || true
+          (cd dist && zip -qr SimpleQuiz.ipa Payload)
+          echo "=== Verifying IPA contents ==="
+          file dist/Payload/SimpleQuiz.app/SimpleQuiz
+          ls -lh dist/SimpleQuiz.ipa
+          unzip -l dist/SimpleQuiz.ipa | head -n 30
+
+      - name: Upload SimpleQuiz.ipa Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SimpleQuiz-iOS-IPA
+          path: dist/SimpleQuiz.ipa
+          retention-days: 90
+
+      - name: Publish GitHub Release with IPA (on tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/SimpleQuiz.ipa --clobber
+          else
+            gh release create "$TAG" dist/SimpleQuiz.ipa \
+              --title "简题 SimpleQuiz $TAG" \
+              --notes "简洁的原生 SwiftUI iOS 刷题 App（未签名 .ipa，支持巨魔商店 / AltStore / SideStore / Sideloadly / 爱思助手签名安装）。"
+          fi
