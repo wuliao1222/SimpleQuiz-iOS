@@ -88,7 +88,7 @@ final class QuizSessionViewModel: ObservableObject {
 
     // MARK: - 客观题判分（纯静态函数，便于单元测试）
 
-    static func evaluateObjectiveScore(question: Question, state: QuizAnswerState) -> Double {
+    nonisolated static func evaluateObjectiveScore(question: Question, state: QuizAnswerState) -> Double {
         switch question.type {
         case .singleChoice:
             let expected = question.normalizedChoiceAnswerLetters
