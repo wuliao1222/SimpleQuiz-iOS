@@ -29,29 +29,29 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
-      - name: Run XCTest suite on iOS Simulator
+      - name: Run core logic tests on macOS host
         run: |
-          SIM_ID=$(xcrun simctl list devices available iPhone -j | python3 -c "
-          import json, sys
-          data = json.load(sys.stdin)
-          for runtime, devs in sorted(data.get('devices', {}).items(), reverse=True):
-              if 'iOS' in runtime:
-                  for d in devs:
-                      if d.get('isAvailable') and 'iPhone' in d.get('name', ''):
-                          print(d['udid'])
-                          sys.exit(0)
-          sys.exit(1)
-          ")
-          echo "Using iOS Simulator UDID: $SIM_ID"
-          xcodebuild test \
+          swiftc -parse-as-library -O \
+            SimpleQuiz/Models/*.swift \
+            SimpleQuiz/Services/*.swift \
+            SimpleQuiz/ViewModels/*.swift \
+            Scripts/run_core_tests.swift \
+            -o build_core_tests
+          ./build_core_tests
+          rm -f build_core_tests
+
+      - name: Verify iOS Simulator & XCTest compilation
+        run: |
+          xcodebuild build-for-testing \
             -project SimpleQuiz.xcodeproj \
             -scheme SimpleQuiz \
             -configuration Debug \
-            -destination "platform=iOS Simulator,id=$SIM_ID" \
+            -sdk iphonesimulator \
+            -destination "generic/platform=iOS Simulator" \
             -derivedDataPath build/sim \
-            CODE_SIGNING_ALLOWED=YES \
+            CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="-"
+            CODE_SIGN_IDENTITY=""
 
       - name: Build Release iOS App (arm64, unsigned)
         run: |
@@ -78,7 +78,7 @@ jobs:
           echo "=== Verifying IPA contents ==="
           file dist/Payload/SimpleQuiz.app/SimpleQuiz
           ls -lh dist/SimpleQuiz.ipa
-          unzip -l dist/SimpleQuiz.ipa | head -n 30
+          unzip -l dist/SimpleQuiz.ipa | head -n 40
 
       - name: Upload SimpleQuiz.ipa Artifact
         uses: actions/upload-artifact@v4
