@@ -3,7 +3,6 @@ options:
   bundleIdPrefix: com.simplequiz
   deploymentTarget:
     iOS: "16.0"
-  xcodeVersion: "16.0"
   createIntermediateGroups: true
   defaultConfig: Release
 
