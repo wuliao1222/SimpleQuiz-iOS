@@ -234,9 +234,12 @@ struct CoreTestRunner {
         let parsed = try AIGradingService.parseGradeResult(from: raw, maxScore: 5.0)
         expect(parsed.score == 5.0 && parsed.feedback == "准确清晰。", "AI grade parser should strip tags/fences and clamp score")
 
-        expect(try AIGradingService.resolveOpenAIEndpoint("https://api.deepseek.com/v1/").absoluteString == "https://api.deepseek.com/v1/chat/completions", "OpenAI URL normalization")
-        expect(try AIGradingService.resolveAnthropicEndpoint("https://api.anthropic.com").absoluteString == "https://api.anthropic.com/v1/messages", "Anthropic URL normalization")
-        expect(try AIGradingService.resolveGeminiEndpoint(baseURL: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-2.5-flash").absoluteString == "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent", "Gemini URL normalization")
+        let openAIURL = try AIGradingService.resolveOpenAIEndpoint("https://api.deepseek.com/v1/")
+        expect(openAIURL.absoluteString == "https://api.deepseek.com/v1/chat/completions", "OpenAI URL normalization")
+        let anthropicURL = try AIGradingService.resolveAnthropicEndpoint("https://api.anthropic.com")
+        expect(anthropicURL.absoluteString == "https://api.anthropic.com/v1/messages", "Anthropic URL normalization")
+        let geminiURL = try AIGradingService.resolveGeminiEndpoint(baseURL: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-2.5-flash")
+        expect(geminiURL.absoluteString == "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent", "Gemini URL normalization")
     }
 
     static func makeDeflatedZip(entries: [(String, Data)]) -> Data {
