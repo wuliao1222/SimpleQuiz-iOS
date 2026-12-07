@@ -12,7 +12,7 @@ permissions:
 jobs:
   build-ipa:
     name: Test & Build Unsigned IPA (macOS)
-    runs-on: macos-latest
+    runs-on: macos-15-intel
 
     steps:
       - name: Checkout repository
